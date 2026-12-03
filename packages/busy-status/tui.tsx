@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin/tui";
 import { createRenderEffect, createRoot, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { colors, trackBackground, bracketColor, width, frames, startScanner } from "./scanner.mjs";
+import { isBusy } from "./busy.mjs";
 
 const cells = Array.from({ length: width }, (_, index) => index);
 
@@ -30,7 +31,7 @@ export default Plugin.define({
     const removeIndicator = context.ui.slot({
       before: "prompt.footer",
       render: (input) => (
-        <Show when={input.sessionID && context.data.session.status(input.sessionID) === "running"}>
+        <Show when={isBusy(input.sessionID, context.data, context.location)}>
           <BusyIndicator />
         </Show>
       ),

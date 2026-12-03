@@ -25,14 +25,21 @@ more recent positions, so three or four blocks are visible instead of five; newe
 always stay on top. This avoids an edge jump while keeping the light inside
 the track throughout the sweep.
 It lives in the current session's prompt status row, with a fixed width so the
-animation never shifts nearby text. The entire indicator disappears when the
-session is idle, including after completion, cancellation, or failure. Other
-sessions do not affect it.
+animation never shifts nearby text. It stays visible while the current session,
+any non-archived descendant subagent, or a shell owned by any of those sessions
+is running. This includes background work that outlives the main agent's turn
+and nested subagents. The indicator disappears only after all of that work has
+settled, including completion, cancellation, timeout, or failure. Unrelated
+sessions, parents, and sibling subagents do not affect it.
 
-Uses OpenCode V2's reactive session status, so loading the plugin during a running
-turn works without waiting for another start event. The track stays visible throughout
-the turn, including tool calls and retries, for as long as OpenCode reports the
-session as running. It does not infer activity from individual text/tool events.
+Uses OpenCode V2's reactive session hierarchy, session statuses and location-scoped
+shell lists, so loading the plugin during running work works without waiting for
+another start event. Foreground harness/tool calls and retries are covered by the
+owning session's running status; detached commands are covered by their shell
+status and session ownership metadata, including shells in descendant locations.
+It does not infer activity from individual text/tool events or keep stale start-event
+counters. Work not exposed by OpenCode as a running session or session-owned shell
+cannot be detected by this TUI-only plugin.
 
 ## Install
 

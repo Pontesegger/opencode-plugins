@@ -8,6 +8,11 @@ import { colors, trackBackground, bracketColor, width, frames, stepInterval } fr
 
 const [statuses, setStatus] = createStore<Record<string, "idle" | "running">>({ first: "running", second: "idle" });
 const [sessionID, setSessionID] = createSignal<string | undefined>("first");
+const [sessions, setSession] = createStore<Record<string, any>>({
+  first: { id: "first", location: { directory: "/project" } },
+  second: { id: "second", location: { directory: "/project" } },
+});
+const [shells, setShells] = createSignal<any[]>([]);
 const [enabled, setEnabled] = createSignal(true);
 const timers = new Map<object, { tick: () => void; delay: number }>();
 const originalSet = globalThis.setTimeout;
@@ -54,7 +59,16 @@ function HostSlot() {
       assert.equal(layer.mode, "global", "Status bar command must be active in the real command palette");
       assert.equal(layer.commands[0].slash.name, "statusbar");
     } },
-    data: { session: { status: (id) => statuses[id] ?? "idle" } },
+    location: { directory: "/project" },
+    data: {
+      session: {
+        status: (id) => statuses[id] ?? "idle",
+        get: (id) => sessions[id],
+        family: () => Object.keys(sessions),
+      },
+      shell: { list: () => shells() },
+      location: { default: () => ({ directory: "/project" }) },
+    },
     ui: { toast: { show: () => {} }, slot: (definition) => {
       definitions.add(definition);
       if (definition.prepend || definition.before) slot = definition;
@@ -73,14 +87,14 @@ const setup = await testRender(() => (
   </box>
 ), { width: 50, height: 3 });
 
-async function checkBusy(expected: boolean) {
+async function checkBusy(expected: boolean, reason = "Scanner visibility matches active work") {
   await setup.renderOnce();
   const output = setup.captureCharFrame();
   assert.ok(output.includes("EXISTING STATUS"), "Other status content is preserved");
   assert.equal(output.includes("BUSY"), false, "No BUSY label is rendered");
   assert.equal(output.includes("●"), false, "No round dot is rendered");
   assert.equal(output.includes("█"), false, "No full-height block is rendered");
-  assert.equal(output.includes("▬"), expected);
+  assert.equal(output.includes("▬"), expected, reason);
   assert.equal(output.includes("■"), false, "Scanner uses the preferred centered rectangle rather than squares");
   assert.equal(output.includes("▄"), false, "Scanner no longer uses bottom-aligned half blocks");
   assert.equal(output.includes("["), expected, "Opening bracket is visible only while busy");
@@ -146,6 +160,38 @@ try {
   await checkBusy(true);
   setSessionID("first");
   await checkBusy(false);
+
+  // The main turn has ended, but its background subagent is still working.
+  setSession("child", { id: "child", parentID: "first" });
+  setStatus("child", "running");
+  await checkBusy(true, "A running subagent keeps the idle parent's scanner visible");
+  advance();
+  setSession("nested", { id: "nested", parentID: "child" });
+  setStatus("nested", "running");
+  setStatus("child", "idle");
+  await checkBusy(true, "A nested subagent remains busy after its parent finishes");
+  checkFrame(frames[1]); // Ownership changes do not remount/restart the animation.
+  setSessionID("second");
+  setStatus("second", "idle");
+  await checkBusy(false, "Another session's descendant does not light this scanner");
+  setSessionID("first");
+  await checkBusy(true);
+  setStatus("nested", "idle");
+  await checkBusy(false);
+
+  // Detached shell jobs can likewise outlive the main turn.
+  setShells([{ id: "job", status: "running", metadata: { sessionID: "first" } }]);
+  await checkBusy(true, "A background shell keeps the idle parent's scanner visible");
+  setShells([
+    { id: "job", status: "exited", metadata: { sessionID: "first" } },
+    { id: "child-job", status: "running", metadata: { sessionID: "child" } },
+  ]);
+  await checkBusy(true, "A descendant's background shell outlives both main and subagent turns");
+  setShells([{ id: "child-job", status: "killed", metadata: { sessionID: "child" } }]);
+  await checkBusy(false);
+  setShells([]);
+  await checkBusy(false);
+  setStatus("second", "running");
 
   // Success, failure and cancellation all settle the host status back to idle.
   for (const outcome of ["success", "failure", "cancellation"]) {
@@ -255,7 +301,7 @@ try {
   assert.deepEqual(errors, [{ message: "Unable to save status bar preference", variant: "error" }]);
   stop();
   assert.equal(definitions.size, 1);
-  console.log("PASS: fourteen-cell scanner occupies eighteen columns with dark-red brackets and padding; unchanged five-block light and animation speed; animation and cleanup; hidden-by-default status bar; /statusbar toggle; stable plugin registration; durable preferences, cross-client updates, and save failures.");
+  console.log("PASS: scanner follows main turns, nested subagents and background shells; unrelated sessions stay isolated; continuous animation and cleanup; fourteen-cell track and colors; hidden-by-default status bar; /statusbar toggle; durable preferences, cross-client updates, and save failures.");
 } finally {
   if (!setup.renderer.isDestroyed) setup.renderer.destroy();
   globalThis.setTimeout = originalSet;
