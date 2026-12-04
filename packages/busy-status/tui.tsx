@@ -1,15 +1,25 @@
 import { Plugin } from "@opencode/plugin/tui";
-import { createRenderEffect, createRoot, createSignal, For, onCleanup, Show, untrack } from "solid-js";
+import type { BoxRenderable } from "@opentui/core";
+import { createRenderEffect, createRoot, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
 import { colors, trackBackground, bracketColor, width, frames, startScanner } from "./scanner.mjs";
 import { isBusy } from "./busy.mjs";
+import { createPromptTint } from "./prompt-tint.mjs";
 
 const cells = Array.from({ length: width }, (_, index) => index);
 
 function BusyIndicator() {
+  let anchor: BoxRenderable | undefined;
+  const tint = createPromptTint();
   const [frame, setFrame] = createSignal(frames[0]);
-  onCleanup(startScanner(setFrame));
+  onMount(() => tint.refresh(anchor));
+  onCleanup(tint.restore);
+  onCleanup(startScanner((next) => {
+    setFrame(next);
+    // Reuse the scanner clock to recover host theme/agent updates while busy.
+    tint.refresh(anchor);
+  }));
   return (
-    <box flexDirection="row" backgroundColor={trackBackground} paddingLeft={1} paddingRight={1} flexShrink={0}>
+    <box ref={anchor} flexDirection="row" backgroundColor={trackBackground} paddingLeft={1} paddingRight={1} flexShrink={0}>
       <text fg={bracketColor} bg={trackBackground} width={1} flexShrink={0} selectable={false}>[</text>
       <For each={cells}>{(index) => (
         <text fg={colors[frame()[index]] ?? colors["█"]} bg={trackBackground} width={1} flexShrink={0} selectable={false}>

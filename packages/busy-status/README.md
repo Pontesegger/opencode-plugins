@@ -41,6 +41,23 @@ It does not infer activity from individual text/tool events or keep stale start-
 counters. Work not exposed by OpenCode as a running session or session-owned shell
 cannot be detected by this TUI-only plugin.
 
+## Busy prompt colors
+
+While the scanner is visible, the prompt uses a dark-red background (`#301214`)
+and a red left-edge accent (`#C05259`). The bottom edge matches the background.
+Both the scanner and tint share the same activity check, including descendant
+subagents and background shells. Idle, cancellation, session switching, and
+plugin unload/reload restore the original colors. The standard status bar's
+visibility does not affect the tint. Text, drafts, and the main session sidebar
+are unchanged.
+
+This is a plugin-only workaround: OpenCode does not expose a public prompt-style
+hook. The private prompt structure is isolated in `prompt-tint.mjs`; if that
+structure is unavailable, the scanner continues without tinting. Host theme or
+agent color changes are picked up on the scanner's existing clock, without an
+extra timer, and become the colors restored on idle. An OpenCode update that
+changes the prompt structure may require updating this adapter.
+
 ## Install
 
 Merge this entry into your global `~/.config/opencode/cli.json` (or the equivalent
@@ -92,4 +109,6 @@ npm run test:busy-status
 The renderer test requires Bun. For a live smoke test, send a prompt with a tool
 call, verify the five-block light sweeps both ways while working and disappears after the final
 response, then repeat with cancellation and a session switch. Reload during a
-running turn and confirm there is only one indicator.
+running turn and confirm there is only one indicator. Verify the prompt turns
+dark red with the scanner and returns to its normal background and left-edge
+color when idle, including with the standard status bar hidden.
