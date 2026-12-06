@@ -2,7 +2,7 @@
   "name": "opencode-favorites",
   "version": "1.0.0",
   "private": true,
-  "description": "One-click clear and compact commands in the OpenCode V2 sidebar.",
+  "description": "One-click clear, compact, and fork commands in the OpenCode V2 sidebar.",
   "license": "MIT",
   "repository": {
     "type": "git",

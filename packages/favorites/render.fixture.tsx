@@ -15,6 +15,7 @@ function Favorites() {
   const commands = [
     { id: "host.new", slash: { name: "clear" }, run() { actions.push("clear"); } },
     { id: "host.compaction", slash: { name: "compact" }, run() { actions.push("compact"); } },
+    { id: "session.fork", slash: { name: "fork" }, run() { actions.push("fork"); } },
     { id: "command.palette.show", run() { actions.push("palette"); } },
   ];
   plugin.setup({
@@ -53,9 +54,11 @@ try {
   assert.ok(lines.some((line) => line.includes("Favorites")));
   const clearRow = lines.findIndex((line) => line.includes("/clear"));
   const compactRow = lines.findIndex((line) => line.includes("/compact"));
+  const forkRow = lines.findIndex((line) => line.includes("/fork"));
   const paletteRow = lines.findIndex((line) => line.includes("[all]"));
   const paletteColumn = lines[paletteRow].indexOf("[all]");
   assert.ok(clearRow >= 0 && compactRow === clearRow + 1);
+  assert.equal(forkRow, compactRow + 1, "Fork appears immediately after compact");
   assert.equal(paletteRow, clearRow - 1, "Palette shortcut shares the header line");
   assert.ok(lines[paletteRow].includes("[all] [-]"), "Palette shortcut sits left of the collapse control");
   assert.ok(!lines.some((line) => line.includes("Show all commands")), "The old palette row is removed");
@@ -139,7 +142,7 @@ try {
   assert.equal(icon.x + icon.width, 89, "One blank column follows the control");
   const heading = findText(setup.renderer.root, "Favorites");
   const originalHeight = heading.parent.parent.height;
-  assert.equal(originalHeight, 3, "Expanded section occupies only the header and two favorite rows");
+  assert.equal(originalHeight, 4, "Expanded section occupies only the header and three favorite rows");
   const all = findText(setup.renderer.root, "[all]");
   assert.equal(all.width, 5, "Palette shortcut occupies five visible columns");
   assert.deepEqual(all.fg, RGBA.fromHex("#888888"), "Palette shortcut is gray by default");
@@ -186,7 +189,7 @@ try {
   await setup.renderOnce();
   assert.ok(findText(setup.renderer.root, "Favorites"), "Collapsed header remains visible");
   assert.ok(findText(setup.renderer.root, "[+]"), "Collapsed header has an ASCII plus control");
-  for (const text of ["/clear", "/compact", "Show all commands"]) {
+  for (const text of ["/clear", "/compact", "/fork", "Show all commands"]) {
     assert.ok(!findText(setup.renderer.root, text), "Collapse removes every favorite row");
   }
   assert.equal(heading.parent.parent.height, 1, "Collapsed section occupies only the header line");
@@ -219,6 +222,19 @@ try {
   await setup.renderOnce();
   assert.ok(findText(setup.renderer.root, "/clear") && findText(setup.renderer.root, "[all]"), "Expand restores favorite rows alongside the header shortcut");
   assert.equal(heading.parent.parent.height, originalHeight, "Expand restores the original section height");
+  const fork = findText(setup.renderer.root, "/fork");
+  assert.ok(fork, "Expand restores the fork row");
+  prompt.setText("Unfinished draft before forking");
+  await setup.mockMouse.click(fork.x + 2, fork.y, 2);
+  await setup.renderOnce();
+  assert.deepEqual(actions, ["clear", "compact", "palette", "palette"], "Right-click never forks");
+  assert.equal(prompt.plainText, "Unfinished draft before forking");
+  await setup.mockMouse.click(fork.x + 2, fork.y);
+  await new Promise((resolve) => setImmediate(resolve));
+  await setup.renderOnce();
+  assert.deepEqual(actions, ["clear", "compact", "palette", "palette", "fork"], "Fork click dispatches the native action exactly once");
+  assert.equal(prompt.plainText, "", "Fork clears the draft like the other favorite commands");
+  assert.equal(setup.renderer.currentFocusedEditor, prompt);
   console.log("PASS: Favorites dispatch and draft preservation; full-row collapse/expand (title, empty space, padding and icon), right padding and resize, restored entries, ignored right-clicks/drags.");
 } finally {
   setup.renderer.destroy();

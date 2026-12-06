@@ -26,8 +26,8 @@ test("an unavailable or disabled palette does not dispatch anything", async () =
   }
 });
 
-test("Favorites contains clear and compact in that order", () => {
-  assert.deepEqual(favorites, ["clear", "compact"]);
+test("Favorites contains clear, compact, and fork in that order", () => {
+  assert.deepEqual(favorites, ["clear", "compact", "fork"]);
 });
 
 test("/compact invokes its registered slash action instead of sending a chat message", async () => {

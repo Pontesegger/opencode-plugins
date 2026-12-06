@@ -12,6 +12,7 @@ Adds a **Favorites** heading to the right-hand session sidebar with these rows:
 
 - `/clear`
 - `/compact`
+- `/fork`
 
 The header has an ASCII **[-]** control, gray by default and bright white when any
 part of the header other than **[all]** is hovered, with one blank column at the right edge. Left-click
@@ -26,12 +27,13 @@ Left-click **[all]** to open OpenCode's native command palette without toggling 
 same action as **Ctrl+P** (`command.palette.show`). This preserves the unfinished
 prompt and attachments; it does not submit anything.
 
-Left-click either slash-command row to focus the prompt and invoke the registered slash action,
+Left-click any slash-command row to focus the prompt and invoke the registered slash action,
 just like selecting it in autocomplete—no second click or Enter needed. Favorites
 resolves names and aliases from OpenCode's reachable command registry rather than
 submitting literal slash text as a chat message or hard-coding command IDs.
 These are OpenCode's built-in commands, not custom server commands. `/clear`
-starts a new session; `/compact` compacts the current session.
+starts a new session; `/compact` compacts the current session; `/fork` opens the
+built-in picker to fork the session from a message.
 **Any unfinished prompt and attachments are cleared before running the action.**
 If an action accepts arguments, it is placed in the prompt for editing instead of
 being run immediately, matching autocomplete. Unavailable or disabled commands

@@ -1,4 +1,4 @@
-export const favorites = ["clear", "compact"];
+export const favorites = ["clear", "compact", "fork"];
 
 /** Open the native Ctrl+P palette without clearing or submitting the draft. */
 export async function showAllCommands(context) {
