@@ -36,7 +36,7 @@ The session sidebar must be visible to see the section.
   the collapsed state; expanding displays the latest links. Sessions with no
   links still hide the entire section, as before.
 - The agent receives a `links_post` tool with `url`, `label`, and optional
-  `description` arguments and a
+  `description` and `symbol` arguments and a
   short instruction to proactively save particularly useful links. For example:
   `{"url":"https://opencode.ai/docs/build/plugins","label":"Plugin docs","description":"OpenCode plugin APIs, entrypoints, and loading instructions."}`.
 - Labels contain 1–30 Unicode code points of plain text. Surrounding whitespace
@@ -51,6 +51,18 @@ The session sidebar must be visible to see the section.
   omitting the description preserves the previous one. Links display by insertion
   order, newest first and oldest last, including previously saved links. Reposting
   an existing URL does not move it to the top.
+- Optional `symbol` accepts only `finished` (green `✓`), `busy` (blue Braille spinner
+  cycling through `⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏` every 200 ms), or `waiting` (static amber `z`).
+  Previously saved experimental `busy-braille` indicators are read as `busy` and
+  normalized in storage when reposted; new calls must use `busy`.
+  Symbols occupy the first column of the link row, followed by one blank column;
+  labels retain their existing two-column indentation and available width. Wrapped
+  label continuations retain that indentation, with the symbol only on the first
+  line. Links without symbols look unchanged. Symbol colors stay fixed on hover.
+  Reposting the same URL updates a supplied symbol, omission preserves it, and
+  `"symbol": null` removes it. Symbols persist across reloads; animation runs only
+  while expanded with busy links in the displayed session and stops on cleanup.
+  Example: `{"url":"https://example.com/issues/42","label":"Implementation","symbol":"busy"}`.
 - Labels use the theme's muted gray color, changing immediately to light blue
   with an underline while the pointer is over the row. Hovering briefly opens a scrollable
   card with the label, optional longer description (up to 1000 characters), and
@@ -93,10 +105,12 @@ npm run test:links
 npm run check
 ```
 
-Helper/server tests cover validation, hover-card placement, session isolation, persistence, duplicate
+Helper/server tests cover validation, symbol updates/preservation/removal, hover-card placement, session isolation, persistence, duplicate
 updates, parallel writes, tool registration, proactive instructions, and cleanup.
 The Bun renderer test covers placement below Skills, empty-session invisibility,
 first-post visibility, gray styling, detailed hover cards and dismissal,
 legacy links without descriptions, sidebar updates, hyperlinks, session switching,
 stale requests, reactive session updates during compaction, delayed/failed refreshes,
-reconnection, and subscription cleanup.
+reconnection, subscription cleanup, symbol colors and one-column alignment, unchanged
+label width and wrapping, spinner animation, and timer cleanup on collapse, session
+switches, completion, and disposal.

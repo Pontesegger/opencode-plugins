@@ -53,6 +53,37 @@ test("hover cards sit beside the sidebar and stay within terminal bounds", () =>
   }
 });
 
+test("symbols accept only the dedicated set, omission, or explicit removal", () => {
+  const link = (symbol) => normalizeLink({ url: "https://example.com", label: "Docs", symbol });
+  for (const symbol of ["finished", "busy", "waiting", null]) assert.equal(link(symbol).symbol, symbol);
+  assert.ok(!Object.hasOwn(link(undefined), "symbol"));
+  for (const symbol of ["", "✓", "busy-braille", "sleeping", "toString", "__proto__", 1, {}, false]) {
+    assert.throws(() => link(symbol), /symbol/);
+  }
+});
+
+test("symbols persist, update in place, preserve on omission, and remove with null", async () => {
+  const storage = memory();
+  const links = createLinks(storage);
+  const input = { url: "https://example.com", label: "Docs", description: "Reference" };
+  await links.post("one", { ...input, symbol: "busy" });
+  assert.equal((await createLinks(storage).list("one"))[0].symbol, "busy");
+  await links.post("one", { url: "https://other.example", label: "Other", symbol: "waiting" });
+  await links.post("one", { ...input, symbol: "finished" });
+  await links.post("one", { url: input.url, label: "Updated" });
+  assert.deepEqual(await createLinks(storage).list("one"), [
+    { url: "https://other.example/", label: "Other", symbol: "waiting" },
+    { url: "https://example.com/", label: "Updated", description: "Reference", symbol: "finished" },
+  ]);
+  assert.deepEqual(await links.list("two"), []);
+  await links.post("one", { url: input.url, label: "Updated", symbol: null });
+  const saved = await createLinks(storage).list("one");
+  assert.ok(!Object.hasOwn(saved[1], "symbol"));
+  assert.equal(saved[1].description, "Reference");
+  await links.post("two", { ...input, symbol: null });
+  assert.ok(!Object.hasOwn((await links.list("two"))[0], "symbol"));
+});
+
 test("reposting updates hover descriptions, preserving them when omitted", async () => {
   const storage = memory();
   const links = createLinks(storage);
@@ -98,6 +129,19 @@ test("previously stored links list newest first without mutating storage", async
   assert.deepEqual((await links.list("one")).map((link) => link.label), ["Second", "First"]);
   assert.deepEqual((await links.list("one")).map((link) => link.label), ["Second", "First"]);
   assert.deepEqual(saved.map((link) => link.label), ["First", "Second"]);
+});
+
+test("saved experimental Braille symbols normalize to busy on reads and reposts", async () => {
+  const storage = memory();
+  const saved = [{ url: "https://example.com/", label: "Demo", symbol: "busy-braille", description: "Details" }];
+  await storage.set("sessions/one/links", saved);
+  const links = createLinks(storage);
+  assert.deepEqual(await links.list("one"), [{ ...saved[0], symbol: "busy" }]);
+  assert.deepEqual(await storage.get("sessions/one/links"), saved, "Reads do not mutate durable state");
+  await links.post("one", { url: "https://example.com/", label: "Updated demo" });
+  assert.deepEqual(await storage.get("sessions/one/links"), [{ ...saved[0], label: "Updated demo", symbol: "busy" }]);
+  await links.post("one", { url: "https://example.com/", label: "Updated demo", symbol: null });
+  assert.ok(!Object.hasOwn((await links.list("one"))[0], "symbol"));
 });
 
 test("parallel posts preserve every link in newest-first insertion order", async () => {

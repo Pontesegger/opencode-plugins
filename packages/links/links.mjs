@@ -1,4 +1,10 @@
 export const labelLimit = 30;
+export const symbols = {
+  finished: { glyph: "✓", color: "#4ade80" },
+  busy: { glyph: "⠋", color: "#7dd3fc" },
+  waiting: { glyph: "z", color: "#fbbf24" },
+};
+export const busyFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 export function normalizeLink(input) {
   if (!input || typeof input.url !== "string" || typeof input.label !== "string") {
@@ -15,6 +21,12 @@ export function normalizeLink(input) {
     throw new Error("Only HTTP(S) URLs without embedded credentials are supported.");
   }
   const link = { url: url.href, label };
+  if (input.symbol !== undefined) {
+    if (input.symbol !== null && (typeof input.symbol !== "string" || !Object.hasOwn(symbols, input.symbol))) {
+      throw new Error("The symbol must be finished, busy, waiting, or null to remove it.");
+    }
+    link.symbol = input.symbol;
+  }
   if (input.description !== undefined) {
     if (typeof input.description !== "string") throw new Error("The description must be plain text.");
     const description = input.description.trim().replace(/\s+/gu, " ");
@@ -38,6 +50,9 @@ export function tooltipPlacement(x, y, columns, rows) {
   };
 }
 
+// Normalize saved experimental indicators without rewriting storage on reads.
+const storedLink = (link) => link.symbol === "busy-braille" ? { ...link, symbol: "busy" } : link;
+
 // Serialize read/modify/write operations so parallel tool calls cannot lose links.
 export function createLinks(storage) {
   const pending = new Map();
@@ -50,7 +65,7 @@ export function createLinks(storage) {
     await pending.get(sessionID);
     // Storage stays oldest-first for compatibility with already saved links.
     // Reverse a copy so reads never change the durable insertion order.
-    return [...((await storage.get(storageKey)) ?? [])].reverse();
+    return [...((await storage.get(storageKey)) ?? [])].reverse().map(storedLink);
   };
   return {
     list,
@@ -61,8 +76,10 @@ export function createLinks(storage) {
         const links = (await storage.get(storageKey)) ?? [];
         const index = links.findIndex((entry) => entry.url === link.url);
         const updated = [...links];
-        if (index < 0) updated.push(link);
-        else updated[index] = { ...links[index], ...link };
+        const entry = { ...(index < 0 ? {} : storedLink(links[index])), ...link };
+        if (entry.symbol === null) delete entry.symbol;
+        if (index < 0) updated.push(entry);
+        else updated[index] = entry;
         await storage.set(storageKey, updated);
         return link;
       });

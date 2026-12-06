@@ -13,13 +13,14 @@ export default Plugin.define({
       editor.namespace({ name: "links", description: "Post useful links to the current session's sidebar." });
       editor.add({
         name: "post",
-        description: "Post a useful HTTP(S) link to the current session's Links sidebar. Use a very short label (at most 30 characters) and an optional longer description for the hover card. Reposting a URL updates its label and any supplied description. Links persist with this session; do not post secrets or signed/private access URLs.",
+        description: "Post a useful HTTP(S) link to the current session's Links sidebar. Use a very short label (at most 30 characters) and an optional longer description for the hover card. Optional symbol: finished (green check), busy (blue Braille spinner), waiting (amber z), or null to remove it. Reposting a URL updates its label and supplied description/symbol; omitted fields are preserved. Links persist with this session; do not post secrets or signed/private access URLs.",
         input: {
           type: "object",
           properties: {
             url: { type: "string", description: "An absolute HTTP(S) URL." },
             label: { type: "string", minLength: 1, maxLength: 30, description: "A short plain-text description, at most 30 characters." },
             description: { type: "string", minLength: 1, maxLength: 1000, description: "Optional detailed plain-text context shown when hovering over the link (at most 1000 characters)." },
+            symbol: { type: ["string", "null"], enum: ["finished", "busy", "waiting", null], description: "Optional indicator: finished (green check), busy (blue Braille spinner), waiting (amber z). Omit to preserve; null removes it." },
           },
           required: ["url", "label"], additionalProperties: false,
         },

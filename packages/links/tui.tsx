@@ -3,9 +3,9 @@ import { Portal } from "@opentui/solid";
 import { TextAttributes, type MouseEvent } from "@opentui/core";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { Links } from "./rpc.ts";
-import { tooltipPlacement } from "./links.mjs";
+import { busyFrames, symbols, tooltipPlacement } from "./links.mjs";
 
-type Link = { url: string; label: string; description?: string };
+type Link = { url: string; label: string; description?: string; symbol?: "finished" | "busy" | "waiting" };
 const hoverColor = "#7dd3fc";
 
 export default Plugin.define({
@@ -19,6 +19,14 @@ export default Plugin.define({
       after: "sidebar.content",
       render: (props) => {
         const [links, setLinks] = createSignal<Link[]>([]);
+        const [busyFrame, setBusyFrame] = createSignal(0);
+        const busyVisible = createMemo(() => expanded() && links().some((link) => link.symbol === "busy"));
+        createEffect(() => {
+          if (!busyVisible()) return;
+          setBusyFrame(0);
+          const timer = setInterval(() => setBusyFrame((value) => (value + 1) % busyFrames.length), 200);
+          onCleanup(() => clearInterval(timer));
+        });
         const [hoveredURL, setHoveredURL] = createSignal<string>();
         const [pointedURL, setPointedURL] = createSignal<string>();
         const [toggleHovered, setToggleHovered] = createSignal(false);
@@ -121,14 +129,19 @@ export default Plugin.define({
                 <text fg={toggleHovered() ? context.theme.text.base : context.theme.text.muted} width={3} flexShrink={0} selectable={false}><b>{expanded() ? "[-]" : "[+]"}</b></text>
               </box>
               <Show when={expanded()}>
-                <box flexDirection="column" paddingLeft={2} flexShrink={0}>
+                <box flexDirection="column" flexShrink={0}>
                   <For each={links()}>{(link) => (
-                    <box width="100%" flexShrink={0}
+                    <box width="100%" flexDirection="row" flexShrink={0}
                       onMouseOver={(event) => beginHover(link.url, event)}
                       onMouseOut={leaveHover} onMouseDown={dismiss} onMouseScroll={dismiss}>
+                      <text width={1} height={1} flexShrink={0} selectable={false}
+                        fg={link.symbol ? symbols[link.symbol].color : context.theme.text.muted}>
+                        {link.symbol === "busy" ? busyFrames[busyFrame()] : link.symbol ? symbols[link.symbol].glyph : " "}
+                      </text>
+                      <box width={1} flexShrink={0} />
                       <text fg={pointedURL() === link.url ? hoverColor : context.theme.text.muted}
                         attributes={pointedURL() === link.url ? TextAttributes.UNDERLINE : 0}
-                        wrapMode="word" flexShrink={0}>
+                        wrapMode="word" flexGrow={1} flexShrink={1} minWidth={0}>
                         <a href={link.url}>{link.label}</a>
                       </text>
                     </box>

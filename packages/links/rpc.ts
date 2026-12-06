@@ -15,6 +15,7 @@ export const Links = Rpc.define({
           properties: {
             url: { type: "string" }, label: { type: "string", minLength: 1, maxLength: 30 },
             description: { type: "string", minLength: 1, maxLength: 1000 },
+            symbol: { type: "string", enum: ["finished", "busy", "waiting"] },
           },
           required: ["url", "label"], additionalProperties: false,
         },

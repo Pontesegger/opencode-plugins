@@ -39,6 +39,7 @@ test("server registers a session-scoped tool, read-only RPC, proactive instructi
   assert.deepEqual(tool.input.required, ["url", "label"]);
   assert.equal(tool.input.properties.label.maxLength, 30);
   assert.equal(tool.input.properties.description.maxLength, 1000);
+  assert.deepEqual(tool.input.properties.symbol.enum, ["finished", "busy", "waiting", null]);
   assert.equal(tool.input.properties.sessionID, undefined, "The model cannot redirect a post to another session");
   const result = await tool.execute({ url: "https://example.com", label: "Docs" }, { sessionID: "current" });
   assert.match(result.content, /Posted to Links: Docs/);
@@ -51,6 +52,14 @@ test("server registers a session-scoped tool, read-only RPC, proactive instructi
   await tool.execute({ url: "https://example.com/second", label: "Second", description: "More detail on the second link" }, { sessionID: "current" });
   assert.equal((await methods.list({ sessionID: "current" })).length, 2);
   assert.equal((await methods.list({ sessionID: "current" }))[0].description, "More detail on the second link");
+  await tool.execute({ url: "https://example.com", label: "Docs", symbol: "busy" }, { sessionID: "current" });
+  assert.equal((await methods.list({ sessionID: "current" }))[1].symbol, "busy");
+  await assert.rejects(tool.execute({ url: "https://example.com", label: "Docs", symbol: "busy-braille" }, { sessionID: "current" }), /symbol/);
+  await tool.execute({ url: "https://example.com", label: "Docs", symbol: "finished" }, { sessionID: "current" });
+  await tool.execute({ url: "https://example.com", label: "Docs" }, { sessionID: "current" });
+  assert.equal((await methods.list({ sessionID: "current" }))[1].symbol, "finished");
+  await tool.execute({ url: "https://example.com", label: "Docs", symbol: null }, { sessionID: "current" });
+  assert.ok(!Object.hasOwn((await methods.list({ sessionID: "current" }))[1], "symbol"));
   const event = { system: [{ type: "text", text: "Original instructions" }] };
   hook(event);
   assert.equal(event.system[0].text, "Original instructions");

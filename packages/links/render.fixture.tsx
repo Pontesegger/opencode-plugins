@@ -3,13 +3,14 @@ import { testRender, useRenderer } from "@opentui/solid";
 import { RGBA, TextAttributes } from "@opentui/core";
 import { createSignal, onCleanup, Show } from "solid-js";
 import plugin from "./tui";
+import { busyFrames } from "./links.mjs";
 
 const [sessionID, setSessionID] = createSignal("first");
 const [enabled, setEnabled] = createSignal(true);
 const [sidebarWidth, setSidebarWidth] = createSignal(36);
 const [sessionRevision, setSessionRevision] = createSignal(0);
 const [directoryOverride, setDirectoryOverride] = createSignal<string>();
-const values = new Map<string, { url: string; label: string; description?: string }[]>([["first", []], ["second", [{ url: "https://other.example/", label: "Other session" }]]]);
+const values = new Map<string, { url: string; label: string; description?: string; symbol?: "finished" | "busy" | "waiting" }[]>([["first", []], ["second", [{ url: "https://other.example/", label: "Other session" }]]]);
 const listeners = new Set<(event: any) => void>();
 const reconnects = new Set<(event: any) => void>();
 const calls: { sessionID: string; location: unknown; signal: AbortSignal }[] = [];
@@ -75,6 +76,21 @@ const emit = (id: string) => { for (const listener of listeners) listener({ data
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const findText = (node, text) => node.plainText === text ? node
   : node.getChildren().map((child) => findText(child, text)).find(Boolean);
+
+// Track the plugin's spinner timers and advance them deterministically. Other
+// renderer timers retain their real behavior.
+const originalInterval = globalThis.setInterval;
+const originalClearInterval = globalThis.clearInterval;
+const spinnerTimers = new Map<ReturnType<typeof setInterval>, () => void>();
+globalThis.setInterval = ((callback, ms, ...args) => {
+  const timer = originalInterval(ms === 200 ? () => {} : callback, ms, ...args);
+  if (ms === 200) spinnerTimers.set(timer, () => callback(...args));
+  return timer;
+}) as typeof setInterval;
+globalThis.clearInterval = ((timer) => {
+  spinnerTimers.delete(timer);
+  originalClearInterval(timer);
+}) as typeof clearInterval;
 
 try {
   let output = await frame();
@@ -322,10 +338,86 @@ try {
   await setup.mockMouse.click(plus.x + 2, plus.y);
   output = await frame();
   assert.ok(output.includes("Updated while collapsed"), "Expand shows the latest link data");
+  assert.equal(spinnerTimers.size, 0, "Legacy links do not start animation timers");
+  values.set("empty", [
+    { url: "https://example.com/done", label: "Finished link", symbol: "finished" },
+    { url: "https://example.com/busy", label: "Busy link", symbol: "busy" },
+    { url: "https://example.com/another", label: "Another busy link", symbol: "busy" },
+    { url: "https://example.com/wait", label: "Waiting link", symbol: "waiting" },
+    { url: "https://example.com/plain", label: "Plain link" },
+    { url: "https://example.com/wrap", label: "A long label that wraps neatly", symbol: "finished" },
+  ]);
+  emit("empty");
+  output = await frame();
+  assert.equal(spinnerTimers.size, 1, "Busy links share one animation timer");
+  for (const [text, glyph, color] of [["Finished link", "✓", "#4ade80"], ["Busy link", "⠋", "#7dd3fc"], ["Another busy link", "⠋", "#7dd3fc"], ["Waiting link", "z", "#fbbf24"]]) {
+    const textNode = findText(setup.renderer.root, text);
+    const symbolNode = textNode.parent.getChildren()[0];
+    assert.equal(textNode.x, 66, "Labels keep their original two-column indent");
+    assert.equal(textNode.width, 28, "Symbols use existing padding without reducing label width");
+    assert.equal(symbolNode.x, 64, "Symbols occupy the first column of the sidebar content");
+    assert.equal(symbolNode.width, 1, "Every symbol has a one-column slot");
+    assert.equal(symbolNode.plainText, glyph);
+    assert.equal(output.split("\n")[textNode.y].slice(64, 66), `${glyph} `, "The rendered symbol fits in the existing first column without clipping");
+    assert.deepEqual(symbolNode.fg, RGBA.fromHex(color));
+    assert.equal(setup.renderer.getLinkAt(textNode.x, textNode.y), values.get("empty")!.find((link) => link.label === text)!.url);
+  }
+  const plain = findText(setup.renderer.root, "Plain link");
+  assert.equal(plain.x, 66, "Links without symbols keep the same alignment");
+  assert.equal(plain.parent.getChildren()[0].plainText, " ");
+  const wrapped = findText(setup.renderer.root, "A long label that wraps neatly");
+  assert.ok(wrapped.height > 1, "Long labels still wrap in narrow sidebars");
+  assert.equal(output.split("\n")[wrapped.y + 1].slice(64, 66), "  ", "Wrapped continuations retain the two-column indent without repeating the symbol");
+  const busy = findText(setup.renderer.root, "Busy link");
+  const busySymbol = busy.parent.getChildren()[0];
+  const another = findText(setup.renderer.root, "Another busy link");
+  const anotherSymbol = another.parent.getChildren()[0];
+  assert.deepEqual(busyFrames, ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], "Busy uses only the Braille spinner");
+  for (let tick = 1; tick <= busyFrames.length * 2; tick++) {
+    for (const advance of spinnerTimers.values()) advance();
+    output = await frame();
+    const glyph = busyFrames[tick % busyFrames.length];
+    assert.equal(busySymbol.plainText, glyph, "Busy completes and loops its full ten-frame Braille cycle");
+    assert.equal(anotherSymbol.plainText, glyph, "Multiple busy links stay synchronized");
+    assert.equal(output.split("\n")[busy.y].slice(64, 66), `${glyph} `, "Every Braille frame renders in one column without clipping");
+    assert.equal(busy.x, 66, "Animation does not shift the label");
+  }
+  const finished = findText(setup.renderer.root, "Finished link");
+  await setup.mockMouse.moveTo(finished.x, finished.y);
+  await frame();
+  assert.deepEqual(finished.fg, RGBA.fromHex("#7dd3fc"));
+  assert.deepEqual(finished.parent.getChildren()[0].fg, RGBA.fromHex("#4ade80"), "Hover does not recolor the symbol");
+  await setup.mockMouse.moveTo(busy.x, busy.y);
+  await frame();
+  assert.deepEqual(busySymbol.fg, RGBA.fromHex("#7dd3fc"), "Hover leaves the Braille spinner blue");
+  const symbolHeader = findText(setup.renderer.root, "Links");
+  await setup.mockMouse.click(symbolHeader.x, symbolHeader.y);
+  await frame();
+  assert.equal(spinnerTimers.size, 0, "Collapsing stops the spinner timer");
+  await setup.mockMouse.click(symbolHeader.x, symbolHeader.y);
+  await frame();
+  assert.equal(spinnerTimers.size, 1, "Expanding restarts one spinner timer");
+  setSessionID("second");
+  await frame();
+  assert.equal(spinnerTimers.size, 0, "Switching to a non-busy session stops animation");
+  setSessionID("empty");
+  await frame();
+  assert.equal(spinnerTimers.size, 1);
+  values.set("empty", [{ url: "https://example.com/busy", label: "Busy link", symbol: "finished" }]);
+  emit("empty");
+  await frame();
+  assert.equal(spinnerTimers.size, 0, "Finishing the last busy link stops animation");
+  values.set("empty", [{ url: "https://example.com/busy", label: "Busy link", symbol: "busy" }]);
+  emit("empty");
+  await frame();
+  assert.equal(spinnerTimers.size, 1, "Busy restarts the Braille animation");
   setup.renderer.destroy();
+  assert.equal(spinnerTimers.size, 0, "Renderer cleanup clears the spinner timer");
   assert.equal(listeners.size, 0);
   assert.equal(reconnects.size, 0);
-  console.log("PASS: Links updates, styling, hyperlinks, session isolation and cleanup; full-row collapse/expand (title, empty space, padding and icon), right padding and resize, hover cleanup, live updates while collapsed.");
+  console.log("PASS: Links updates, styling, hyperlinks, session isolation and cleanup; collapse/expand, resize, hover cleanup, live updates while collapsed; one-column colored symbols, unchanged label width and wrapping, spinner animation and timer cleanup.");
 } finally {
   if (!setup.renderer.isDestroyed) setup.renderer.destroy();
+  globalThis.setInterval = originalInterval;
+  globalThis.clearInterval = originalClearInterval;
 }
