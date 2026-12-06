@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createPromptTint, promptColors } from "./prompt-tint.mjs";
+import { createPromptTint, promptColors, promptColors256 } from "./prompt-tint.mjs";
 
 function box(items = [], border = false) {
   const node = {
@@ -31,7 +31,7 @@ function original(host) {
 }
 
 test("the selected red palette colors only the prompt background and left edge", () => {
-  assert.deepEqual(promptColors, { background: "#301214", accent: "#C05259" });
+  assert.deepEqual(promptColors, { background: "#240909", accent: "#FF3333" });
   const host = prompt();
   const tint = createPromptTint();
   tint.refresh(host.anchor);
@@ -61,6 +61,37 @@ test("repeated scanner ticks preserve originals without redundant color writes",
   tint.restore();
   assert.equal(writes, 2);
   original(host);
+});
+
+test("terminals without RGB use palette-safe red for the input and bottom edge", () => {
+  assert.equal(promptColors256.background, "#5F0000");
+  const host = prompt();
+  const tint = createPromptTint({ supportsRGB: () => false });
+  tint.refresh(host.anchor);
+  assert.equal(host.content.backgroundColor, promptColors256.background);
+  assert.equal(host.bottom.borderColor, promptColors256.background);
+  assert.equal(host.border.borderColor, promptColors.accent);
+  assert.equal(host.editor.plainText, "Unchanged draft");
+  tint.restore();
+  original(host);
+});
+
+test("capability changes switch palettes without losing original or newer host colors", () => {
+  let rgb = true;
+  const host = prompt();
+  const tint = createPromptTint({ supportsRGB: () => rgb });
+  tint.refresh(host.anchor);
+  assert.equal(host.content.backgroundColor, promptColors.background);
+  rgb = false;
+  tint.refresh(host.anchor);
+  assert.equal(host.content.backgroundColor, promptColors256.background);
+  host.content.backgroundColor = "#232323";
+  rgb = true;
+  tint.refresh(host.anchor);
+  assert.equal(host.content.backgroundColor, promptColors.background);
+  tint.restore();
+  assert.equal(host.content.backgroundColor, "#232323");
+  assert.equal(host.bottom.borderColor, "#0088ff");
 });
 
 test("host color updates are retinted and become the new idle colors", () => {

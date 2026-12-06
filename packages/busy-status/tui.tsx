@@ -1,5 +1,5 @@
 import { Plugin } from "@opencode/plugin/tui";
-import type { BoxRenderable } from "@opentui/core";
+import type { BoxRenderable, CliRenderer } from "@opentui/core";
 import { createRenderEffect, createRoot, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
 import { colors, trackBackground, bracketColor, width, frames, startScanner } from "./scanner.mjs";
 import { isBusy } from "./busy.mjs";
@@ -7,9 +7,11 @@ import { createPromptTint } from "./prompt-tint.mjs";
 
 const cells = Array.from({ length: width }, (_, index) => index);
 
-function BusyIndicator() {
+function BusyIndicator(props: { renderer?: CliRenderer }) {
   let anchor: BoxRenderable | undefined;
-  const tint = createPromptTint();
+  const tint = createPromptTint({
+    supportsRGB: () => props.renderer?.capabilities?.rgb !== false,
+  });
   const [frame, setFrame] = createSignal(frames[0]);
   onMount(() => tint.refresh(anchor));
   onCleanup(tint.restore);
@@ -42,7 +44,7 @@ export default Plugin.define({
       before: "prompt.footer",
       render: (input) => (
         <Show when={isBusy(input.sessionID, context.data, context.location)}>
-          <BusyIndicator />
+          <BusyIndicator renderer={context.renderer} />
         </Show>
       ),
     });

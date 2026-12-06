@@ -43,8 +43,12 @@ cannot be detected by this TUI-only plugin.
 
 ## Busy prompt colors
 
-While the scanner is visible, the prompt uses a dark-red background (`#301214`)
-and a red left-edge accent (`#C05259`). The bottom edge matches the background.
+While the scanner is visible, the prompt uses a fixed black cherry red background
+(`#240909`) with a clear-red left-edge accent (`#FF3333`). The bottom edge matches
+the background. Terminals without true-color support use palette-safe deep red
+(`#5F0000`, xterm color 52), since very dark reds can otherwise convert to gray.
+The temporary color chooser and idle preview have been removed; old saved color
+selections are ignored. No color configuration is needed.
 Both the scanner and tint share the same activity check, including descendant
 subagents and background shells. Idle, cancellation, session switching, and
 plugin unload/reload restore the original colors. The standard status bar's
@@ -106,9 +110,11 @@ npm test --workspace=opencode-busy-status
 npm run test:busy-status
 ```
 
-The renderer test requires Bun. For a live smoke test, send a prompt with a tool
+The renderer test requires Bun. It also checks the actual encoded ANSI output
+for a true-color terminal, including the fixed background and red border, not
+just the renderer's RGB frame buffer. For a live smoke test, send a prompt with a tool
 call, verify the five-block light sweeps both ways while working and disappears after the final
 response, then repeat with cancellation and a session switch. Reload during a
 running turn and confirm there is only one indicator. Verify the prompt turns
-dark red with the scanner and returns to its normal background and left-edge
+black cherry red with the scanner and returns to its normal background and left-edge
 color when idle, including with the standard status bar hidden.

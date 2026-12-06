@@ -6,3 +6,4 @@ ensureRuntimePluginSupport({
 
 await import("./render.fixture.tsx");
 await import("./prompt-tint.render.fixture.tsx");
+await import("./prompt-tint.ansi.fixture.tsx");

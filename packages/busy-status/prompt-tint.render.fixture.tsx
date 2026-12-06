@@ -68,7 +68,7 @@ try {
     .find((span) => span.text.includes("Draft stays intact"));
   assert.ok(draftSpan, "The prompt draft is visibly rendered");
   assert.deepEqual(draftSpan.bg, RGBA.fromHex(promptColors.background),
-    "The visible prompt background, not only its border, must be dark red");
+    "The visible prompt background, not only its border, must be red");
   assert.ok(setup.captureCharFrame().includes("▬"));
   setStatus("idle");
   await setup.renderOnce();

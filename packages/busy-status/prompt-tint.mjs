@@ -1,4 +1,6 @@
-export const promptColors = Object.freeze({ background: "#301214", accent: "#C05259" });
+export const promptColors = Object.freeze({ background: "#240909", accent: "#FF3333" });
+// Very dark reds can quantize to gray; use exact xterm red 52 without RGB.
+export const promptColors256 = Object.freeze({ ...promptColors, background: "#5F0000" });
 
 const children = (node) => !node?.isDestroyed && typeof node?.getChildren === "function"
   ? node.getChildren() : [];
@@ -11,7 +13,7 @@ const colorKey = (color) => typeof color?.toInts === "function"
 
 // Host renderables are private API. Keep all assumptions at this boundary and
 // decline to tint when the expected prompt structure is absent.
-function targets(anchor) {
+function targets(anchor, colors) {
   let outer = anchor?.parent;
   for (let depth = 0; outer && depth < 4; depth++, outer = outer.parent) {
     const border = children(outer).find((node) => edge(node, "left")
@@ -23,17 +25,17 @@ function targets(anchor) {
     if (!content || !cap || !bottom || !("backgroundColor" in content)
       || [border, cap, bottom].some((node) => !("borderColor" in node))) return [];
     return [
-      { node: content, key: "backgroundColor", value: promptColors.background },
-      { node: border, key: "borderColor", value: promptColors.accent },
-      { node: cap, key: "borderColor", value: promptColors.accent },
-      { node: bottom, key: "borderColor", value: promptColors.background },
+      { node: content, key: "backgroundColor", value: colors.background },
+      { node: border, key: "borderColor", value: colors.accent },
+      { node: cap, key: "borderColor", value: colors.accent },
+      { node: bottom, key: "borderColor", value: colors.background },
     ];
   }
   return [];
 }
 
 /** Own only our color overrides; never restore over a newer host color. */
-export function createPromptTint() {
+export function createPromptTint({ supportsRGB = () => true } = {}) {
   let overrides = [];
   const restore = () => {
     for (const entry of overrides.splice(0)) {
@@ -51,7 +53,8 @@ export function createPromptTint() {
     restore,
     refresh(anchor) {
       try {
-        const next = targets(anchor);
+        const colors = supportsRGB() ? promptColors : promptColors256;
+        const next = targets(anchor, colors);
         if (next.length !== overrides.length || next.some((entry, index) =>
           entry.node !== overrides[index]?.node || entry.key !== overrides[index]?.key)) restore();
         for (const { node, key, value } of next) {
@@ -62,7 +65,8 @@ export function createPromptTint() {
           } else if (colorKey(node[key]) !== entry.applied) {
             entry.original = node[key];
           }
-          if (colorKey(node[key]) !== entry.applied || entry.applied === undefined) node[key] = value;
+          if (colorKey(node[key]) !== entry.applied || entry.value !== value) node[key] = value;
+          entry.value = value;
           entry.applied = colorKey(node[key]);
         }
       } catch {
